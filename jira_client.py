@@ -14,17 +14,17 @@ logger = logging.getLogger(__name__)
 class JiraClient:
     """Клиент для работы с Jira API с индивидуальными учетными данными"""
 
-    def __init__(self, username: str = None, password: str = None):
+    def __init__(self, username: str = None, token: str = None):
         """
         Инициализация клиента Jira с индивидуальными учетными данными
 
         Args:
             username: Имя пользователя для аутентификации в Jira
-            password: Пароль пользователя для Jira
+            token: Personal Access Token (PAT) пользователя для Jira
         """
         self.jira = None
-        if username and password:
-            self._connect(username, password)
+        if username and token:
+            self._connect(username, token)
 
     @staticmethod
     def _request_timeout() -> tuple[int, int]:
@@ -32,12 +32,12 @@ class JiraClient:
         timeout = Config.JIRA_REQUEST_TIMEOUT
         return (timeout, timeout)
 
-    def _connect(self, username: str, password: str):
+    def _connect(self, username: str, token: str):
         """Подключение к Jira с указанными учетными данными"""
         try:
             self.jira = JIRA(
                 server=Config.JIRA_URL,
-                basic_auth=(username, password),
+                token_auth=token,
                 timeout=self._request_timeout(),
             )
             logger.info(f"Успешно подключились к Jira для пользователя {username}")
@@ -45,7 +45,7 @@ class JiraClient:
             logger.error(f"Ошибка подключения к Jira для {username}: {e}")
             raise
 
-    def test_connection(self, username: str, password: str) -> tuple[bool, str]:
+    def test_connection(self, username: str, token: str) -> tuple[bool, str]:
         """
         Проверить соединение с Jira для указанных учетных данных
 
@@ -55,7 +55,7 @@ class JiraClient:
         try:
             test_jira = JIRA(
                 server=Config.JIRA_URL,
-                basic_auth=(username, password),
+                token_auth=token,
                 timeout=self._request_timeout(),
             )
             user = test_jira.current_user()

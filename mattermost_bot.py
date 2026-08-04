@@ -634,17 +634,17 @@ class MattermostBot:
                 return
 
             # Получаем учетные данные пользователя
-            username, password = self.user_auth.get_user_credentials(user_id)
+            username, token = self.user_auth.get_user_credentials(user_id)
 
-            if not username or not password:
+            if not username or not token:
                 self.send_message_sync(
                     channel_id,
                     "❌ Учетные данные не найдены. Выполните команду `настройка`",
                 )
                 return
 
-            # Создаем Jira клиент для пользователя (после проверки выше username и password точно не None)
-            jira_client = JiraClient(str(username), str(password))
+            # Создаем Jira клиент для пользователя (после проверки выше username и token точно не None)
+            jira_client = JiraClient(str(username), str(token))
             projects = jira_client.get_projects()
 
             if not projects:
@@ -707,8 +707,8 @@ class MattermostBot:
             if step == "waiting_username":
                 self._handle_username_input_sync(message, channel_id, user_id)
                 return
-            elif step == "waiting_password":
-                self._handle_password_input_sync(message, channel_id, user_id)
+            elif step == "waiting_token":
+                self._handle_token_input_sync(message, channel_id, user_id)
                 return
 
             # Генерация отчета
@@ -718,17 +718,17 @@ class MattermostBot:
                     return
 
                 # Получаем учетные данные пользователя
-                username, password = self.user_auth.get_user_credentials(user_id)
+                username, token = self.user_auth.get_user_credentials(user_id)
 
-                if not username or not password:
+                if not username or not token:
                     self.send_message_sync(
                         channel_id,
                         "❌ Учетные данные не найдены. Выполните команду `настройка`",
                     )
                     return
 
-                # После проверки выше username и password точно не None
-                jira_client = JiraClient(str(username), str(password))
+                # После проверки выше username и token точно не None
+                jira_client = JiraClient(str(username), str(token))
 
                 # Обрабатываем несколько проектов через запятую
                 project_keys = [key.strip().upper() for key in message.split(",")]
@@ -867,19 +867,19 @@ class MattermostBot:
 
             # Сохраняем имя пользователя и переходим к следующему шагу
             self.user_auth.update_user_session(
-                user_id, temp_username=username, step="waiting_password"
+                user_id, temp_username=username, step="waiting_token"
             )
 
             message = """
 ✅ **Имя пользователя сохранено**
 
-**Шаг 2 из 2:** Отправьте ваш пароль для Jira текстовым сообщением
+**Шаг 2 из 2:** Отправьте ваш Personal Access Token (PAT) для Jira текстовым сообщением
 
 **Важно:** 
-- Используйте ваш обычный пароль от Jira
-- Пароль будет сохранен в зашифрованном виде
-- Никто не сможет увидеть ваш пароль в открытом виде
-- Просто напишите пароль в ответном сообщении
+- Используйте ваш токен (PAT) от Jira
+- Токен будет сохранен в зашифрованном виде
+- Никто не сможет увидеть ваш токен в открытом виде
+- Просто напишите токен в ответном сообщении
             """
             self.send_message_sync(channel_id, message)
 
@@ -889,10 +889,10 @@ class MattermostBot:
                 channel_id, "Ошибка обработки имени пользователя"
             )
 
-    def _handle_password_input_sync(self, password: str, channel_id: str, user_id: str):
-        """Обработка ввода пароля"""
+    def _handle_token_input_sync(self, token: str, channel_id: str, user_id: str):
+        """Обработка ввода токена"""
         try:
-            password = password.strip()
+            token = token.strip()
 
             # Получаем временно сохраненное имя пользователя
             session = self.user_auth.get_user_session(user_id)
@@ -905,9 +905,9 @@ class MattermostBot:
                 )
                 return
 
-            if not password:
+            if not token:
                 self.send_message_sync(
-                    channel_id, "❌ Пароль не может быть пустым. Введите ваш пароль."
+                    channel_id, "❌ Токен не может быть пустым. Введите ваш токен."
                 )
                 return
 
@@ -915,11 +915,11 @@ class MattermostBot:
 
             # Тестируем подключение
             jira_client = JiraClient()
-            success, message = jira_client.test_connection(username, password)
+            success, message = jira_client.test_connection(username, token)
 
             if success:
                 # Сохраняем учетные данные
-                self.user_auth.save_user_credentials(user_id, username, password)
+                self.user_auth.save_user_credentials(user_id, username, token)
 
                 # Очищаем временные данные
                 self.user_auth.update_user_session(
@@ -967,13 +967,13 @@ class MattermostBot:
             )
 
             # Получаем учетные данные пользователя
-            username, password = self.user_auth.get_user_credentials(user_id)
+            username, token = self.user_auth.get_user_credentials(user_id)
 
-            if not username or not password:
+            if not username or not token:
                 raise ValueError("Учетные данные пользователя не найдены")
 
-            # После проверки выше username и password точно не None
-            jira_client = JiraClient(str(username), str(password))
+            # После проверки выше username и token точно не None
+            jira_client = JiraClient(str(username), str(token))
 
             # Получаем трудозатраты из Jira для всех проектов
             all_worklogs = []
