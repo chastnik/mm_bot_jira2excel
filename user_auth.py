@@ -80,10 +80,10 @@ class UserAuthManager:
         """Проверка, аутентифицирован ли пользователь в Jira"""
         user_session = self._sessions.get(user_id, {})
         return bool(
-            user_session.get("jira_username") and user_session.get("jira_password")
+            user_session.get("jira_username") and user_session.get("jira_token")
         )
 
-    def save_user_credentials(self, user_id, username, password):
+    def save_user_credentials(self, user_id, username, token):
         """Сохранение учетных данных пользователя"""
         if user_id not in self._sessions:
             self._sessions[user_id] = {}
@@ -92,7 +92,7 @@ class UserAuthManager:
         self._sessions[user_id].update(
             {
                 "jira_username": self._encrypt_data(username),
-                "jira_password": self._encrypt_data(password),
+                "jira_token": self._encrypt_data(token),
                 "authenticated": True,
             }
         )
@@ -109,8 +109,8 @@ class UserAuthManager:
 
         try:
             username = self._decrypt_data(user_session["jira_username"])
-            password = self._decrypt_data(user_session["jira_password"])
-            return username, password
+            token = self._decrypt_data(user_session["jira_token"])
+            return username, token
         except Exception as e:
             logger.error(
                 f"Ошибка расшифровки учетных данных для пользователя {user_id}: {e}"
@@ -121,7 +121,7 @@ class UserAuthManager:
         """Удаление учетных данных пользователя"""
         if user_id in self._sessions:
             self._sessions[user_id].pop("jira_username", None)
-            self._sessions[user_id].pop("jira_password", None)
+            self._sessions[user_id].pop("jira_token", None)
             self._sessions[user_id]["authenticated"] = False
             self._save_sessions()
             logger.info(f"Учетные данные Jira удалены для пользователя {user_id}")
