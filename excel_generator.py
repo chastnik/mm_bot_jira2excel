@@ -1,9 +1,9 @@
-from openpyxl import Workbook
-from openpyxl.utils import get_column_letter
-from typing import List, Dict, Optional
+import io
 import logging
 from datetime import datetime
-import io
+
+from openpyxl import Workbook
+from openpyxl.utils import get_column_letter
 
 logger = logging.getLogger(__name__)
 
@@ -25,11 +25,11 @@ class ExcelGenerator:
 
     def generate_timesheet_report(
         self,
-        worklogs: List[Dict],
+        worklogs: list[dict],
         project_name: str,
         start_date: str,
         end_date: str,
-        projects: Optional[List[Dict]] = None,
+        projects: list[dict] | None = None,
     ) -> bytes:
         """
         Генерировать Excel отчет с трудозатратами согласно шаблону
@@ -135,7 +135,7 @@ class ExcelGenerator:
         return f"trudozatraty_{safe_project_name}_{start_date}_{end_date}.xlsx"
 
     def generate_filename_for_multiple_projects(
-        self, projects: List[Dict], start_date: str, end_date: str
+        self, projects: list[dict], start_date: str, end_date: str
     ) -> str:
         """Генерировать имя файла для отчета по нескольким проектам"""
         if len(projects) == 1:

@@ -1,7 +1,6 @@
 import time
-from datetime import datetime
-from unittest.mock import Mock, MagicMock
-from decimal import Decimal
+from unittest.mock import Mock
+
 
 # Mock objects required
 class MockAuthor:
@@ -44,8 +43,10 @@ class MockJira:
                 worklogs.append(MockWorklog("2023-02-15T12:00:00.000+0000"))
         return worklogs
 
-from jira_client import JiraClient
 import logging
+
+from jira_client import JiraClient
+
 logging.basicConfig(level=logging.ERROR)
 
 def run_benchmark():
