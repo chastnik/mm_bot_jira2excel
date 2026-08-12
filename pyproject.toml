@@ -1,0 +1,2 @@
+[tool.ruff.lint]
+ignore = ["BLE001", "DTZ001", "DTZ005", "DTZ007", "RUF013", "EXE001", "PERF102", "RUF012"]
