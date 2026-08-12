@@ -118,6 +118,9 @@ class JiraClient:
             return []
 
         try:
+            start_dt = datetime.strptime(start_date, "%Y-%m-%d")
+            end_dt = datetime.strptime(end_date, "%Y-%m-%d")
+
             # JQL запрос для поиска задач проекта с worklog в указанном периоде
             jql = f'project = {project_key} AND worklogDate >= "{start_date}" AND worklogDate <= "{end_date}"'
 
@@ -132,8 +135,6 @@ class JiraClient:
                 for worklog in worklogs:
                     # Проверяем что worklog попадает в наш период
                     worklog_date = datetime.strptime(worklog.started[:10], "%Y-%m-%d")
-                    start_dt = datetime.strptime(start_date, "%Y-%m-%d")
-                    end_dt = datetime.strptime(end_date, "%Y-%m-%d")
 
                     if start_dt <= worklog_date <= end_dt:
                         # Получаем автора worklog
