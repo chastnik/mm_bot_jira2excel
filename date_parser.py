@@ -4,10 +4,9 @@
 Поддерживает русский язык и различные форматы ввода периодов
 """
 
+import calendar
 import re
 from datetime import datetime, timedelta
-from typing import Tuple, Optional
-import calendar
 
 
 class DateParser:
@@ -62,7 +61,7 @@ class DateParser:
         """Возвращает актуальную текущую дату при каждом обращении"""
         return datetime.now()
 
-    def parse_period(self, text: str) -> Tuple[Optional[str], Optional[str], str]:
+    def parse_period(self, text: str) -> tuple[str | None, str | None, str]:
         """
         Парсит период из текста в свободном формате
 
@@ -131,9 +130,7 @@ class DateParser:
         pattern = r"\d{4}-\d{2}-\d{2}"
         return bool(re.search(pattern, text))
 
-    def _parse_standard_dates(
-        self, text: str
-    ) -> Tuple[Optional[str], Optional[str], str]:
+    def _parse_standard_dates(self, text: str) -> tuple[str | None, str | None, str]:
         """Парсит стандартный формат дат YYYY-MM-DD"""
         dates = re.findall(r"\d{4}-\d{2}-\d{2}", text)
 
@@ -153,24 +150,24 @@ class DateParser:
 
         return None, None, "❌ Не найдены корректные даты в стандартном формате"
 
-    def _get_today(self) -> Tuple[str, str, str]:
+    def _get_today(self) -> tuple[str, str, str]:
         """Сегодняшний день"""
         date_str = self.today.strftime("%Y-%m-%d")
         return date_str, date_str, f"✅ Сегодня: {date_str}"
 
-    def _get_yesterday(self) -> Tuple[str, str, str]:
+    def _get_yesterday(self) -> tuple[str, str, str]:
         """Вчерашний день"""
         yesterday = self.today - timedelta(days=1)
         date_str = yesterday.strftime("%Y-%m-%d")
         return date_str, date_str, f"✅ Вчера: {date_str}"
 
-    def _get_day_before_yesterday(self) -> Tuple[str, str, str]:
+    def _get_day_before_yesterday(self) -> tuple[str, str, str]:
         """Позавчера"""
         day = self.today - timedelta(days=2)
         date_str = day.strftime("%Y-%m-%d")
         return date_str, date_str, f"✅ Позавчера: {date_str}"
 
-    def _get_this_week(self) -> Tuple[str, str, str]:
+    def _get_this_week(self) -> tuple[str, str, str]:
         """Текущая неделя (понедельник-воскресенье)"""
         monday = self.today - timedelta(days=self.today.weekday())
         sunday = monday + timedelta(days=6)
@@ -180,7 +177,7 @@ class DateParser:
             f"✅ Текущая неделя: с {monday.strftime('%Y-%m-%d')} по {sunday.strftime('%Y-%m-%d')}",
         )
 
-    def _get_last_week(self) -> Tuple[str, str, str]:
+    def _get_last_week(self) -> tuple[str, str, str]:
         """Прошлая неделя"""
         last_monday = self.today - timedelta(days=self.today.weekday() + 7)
         last_sunday = last_monday + timedelta(days=6)
@@ -190,7 +187,7 @@ class DateParser:
             f"✅ Прошлая неделя: с {last_monday.strftime('%Y-%m-%d')} по {last_sunday.strftime('%Y-%m-%d')}",
         )
 
-    def _get_this_month(self) -> Tuple[str, str, str]:
+    def _get_this_month(self) -> tuple[str, str, str]:
         """Текущий месяц"""
         first_day = self.today.replace(day=1)
         last_day = self.today.replace(
@@ -202,7 +199,7 @@ class DateParser:
             f"✅ Текущий месяц: с {first_day.strftime('%Y-%m-%d')} по {last_day.strftime('%Y-%m-%d')}",
         )
 
-    def _get_last_month(self) -> Tuple[str, str, str]:
+    def _get_last_month(self) -> tuple[str, str, str]:
         """Прошлый месяц"""
         if self.today.month == 1:
             last_month = self.today.replace(year=self.today.year - 1, month=12, day=1)
@@ -219,7 +216,7 @@ class DateParser:
             f"✅ Прошлый месяц: с {last_month.strftime('%Y-%m-%d')} по {last_day.strftime('%Y-%m-%d')}",
         )
 
-    def _get_this_year(self) -> Tuple[str, str, str]:
+    def _get_this_year(self) -> tuple[str, str, str]:
         """Текущий год"""
         first_day = self.today.replace(month=1, day=1)
         last_day = self.today.replace(month=12, day=31)
@@ -229,7 +226,7 @@ class DateParser:
             f"✅ Текущий год: с {first_day.strftime('%Y-%m-%d')} по {last_day.strftime('%Y-%m-%d')}",
         )
 
-    def _get_last_year(self) -> Tuple[str, str, str]:
+    def _get_last_year(self) -> tuple[str, str, str]:
         """Прошлый год"""
         last_year = self.today.year - 1
         first_day = datetime(last_year, 1, 1)
@@ -240,7 +237,7 @@ class DateParser:
             f"✅ Прошлый год: с {first_day.strftime('%Y-%m-%d')} по {last_day.strftime('%Y-%m-%d')}",
         )
 
-    def _get_this_quarter(self) -> Tuple[str, str, str]:
+    def _get_this_quarter(self) -> tuple[str, str, str]:
         """Текущий квартал"""
         current_month = self.today.month
         current_year = self.today.year
@@ -269,7 +266,7 @@ class DateParser:
             f"✅ Текущий квартал ({quarter_name} кв. {current_year}): с {quarter_start.strftime('%Y-%m-%d')} по {quarter_end.strftime('%Y-%m-%d')}",
         )
 
-    def _get_last_quarter(self) -> Tuple[str, str, str]:
+    def _get_last_quarter(self) -> tuple[str, str, str]:
         """Прошлый квартал"""
         current_month = self.today.month
         current_year = self.today.year
@@ -302,9 +299,7 @@ class DateParser:
             f"✅ Прошлый квартал ({quarter_name} кв. {quarter_year}): с {quarter_start.strftime('%Y-%m-%d')} по {quarter_end.strftime('%Y-%m-%d')}",
         )
 
-    def _parse_specific_quarter(
-        self, text: str
-    ) -> Tuple[Optional[str], Optional[str], str]:
+    def _parse_specific_quarter(self, text: str) -> tuple[str | None, str | None, str]:
         """Парсит конкретные кварталы типа '2 квартал 2024', 'первый квартал'"""
 
         # Словарь для перевода в номер квартала
@@ -383,9 +378,7 @@ class DateParser:
 
         return None, None, ""
 
-    def _parse_month_period(
-        self, text: str
-    ) -> Tuple[Optional[str], Optional[str], str]:
+    def _parse_month_period(self, text: str) -> tuple[str | None, str | None, str]:
         """Парсит периоды типа 'май', 'июнь 2024', 'с мая по июнь'"""
 
         # Ищем паттерн "с месяц по месяц"
@@ -437,7 +430,7 @@ class DateParser:
 
         return None, None, ""
 
-    def _parse_last_period(self, text: str) -> Tuple[Optional[str], Optional[str], str]:
+    def _parse_last_period(self, text: str) -> tuple[str | None, str | None, str]:
         """Парсит периоды типа 'последние 7 дней', 'последние 2 недели'"""
 
         patterns = [
@@ -473,9 +466,7 @@ class DateParser:
 
         return None, None, ""
 
-    def _parse_concrete_period(
-        self, text: str
-    ) -> Tuple[Optional[str], Optional[str], str]:
+    def _parse_concrete_period(self, text: str) -> tuple[str | None, str | None, str]:
         """Парсит конкретные даты типа 'с 15 мая по 20 июня'"""
 
         # Паттерн для дат с днями и месяцами

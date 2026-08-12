@@ -1,11 +1,13 @@
+import logging
+import re
+from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
+
 from jira import JIRA
 from jira.exceptions import JIRAError
-from datetime import datetime
-import logging
-from typing import List, Dict
-import re
-from decimal import Decimal, ROUND_HALF_UP
-from requests.exceptions import Timeout, ConnectionError as RequestsConnectionError
+from requests.exceptions import ConnectionError as RequestsConnectionError
+from requests.exceptions import Timeout
+
 from config import Config
 
 logger = logging.getLogger(__name__)
@@ -78,15 +80,15 @@ class JiraClient:
             if status_code in (401, 403):
                 error_msg = "Ошибка авторизации Jira (401/403). Проверьте имя пользователя и пароль."
             else:
-                error_msg = f"Ошибка Jira API: {str(e)}"
+                error_msg = f"Ошибка Jira API: {e!s}"
             logger.error(error_msg)
             return False, error_msg
         except Exception as e:
-            error_msg = f"Ошибка подключения к Jira: {str(e)}"
+            error_msg = f"Ошибка подключения к Jira: {e!s}"
             logger.error(error_msg)
             return False, error_msg
 
-    def get_projects(self) -> List[Dict]:
+    def get_projects(self) -> list[dict]:
         """Получить список доступных проектов"""
         if not self.jira:
             logger.error("Jira клиент не инициализирован")
@@ -101,7 +103,7 @@ class JiraClient:
 
     def get_worklogs_for_project(
         self, project_key: str, start_date: str, end_date: str
-    ) -> List[Dict]:
+    ) -> list[dict]:
         """
         Получить трудозатраты по проекту за период
 
@@ -118,6 +120,9 @@ class JiraClient:
             return []
 
         try:
+            start_dt = datetime.strptime(start_date, "%Y-%m-%d")
+            end_dt = datetime.strptime(end_date, "%Y-%m-%d")
+
             # JQL запрос для поиска задач проекта с worklog в указанном периоде
             jql = f'project = {project_key} AND worklogDate >= "{start_date}" AND worklogDate <= "{end_date}"'
 
@@ -132,8 +137,6 @@ class JiraClient:
                 for worklog in worklogs:
                     # Проверяем что worklog попадает в наш период
                     worklog_date = datetime.strptime(worklog.started[:10], "%Y-%m-%d")
-                    start_dt = datetime.strptime(start_date, "%Y-%m-%d")
-                    end_dt = datetime.strptime(end_date, "%Y-%m-%d")
 
                     if start_dt <= worklog_date <= end_dt:
                         # Получаем автора worklog

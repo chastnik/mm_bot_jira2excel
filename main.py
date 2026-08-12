@@ -6,7 +6,9 @@
 import logging
 import signal
 import sys
+
 import urllib3
+
 from config import Config
 from mattermost_bot import MattermostBot
 

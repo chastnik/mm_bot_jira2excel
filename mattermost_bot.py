@@ -1,20 +1,21 @@
-from mattermostdriver import Driver
 import asyncio
-import logging
 import json
+import logging
 import ssl
-from datetime import datetime
-from typing import Dict
-from config import Config
-from jira_client import JiraClient
-from excel_generator import ExcelGenerator
-from user_auth import UserAuthManager
-from date_parser import DateParser
 import time
-import urllib3
-import requests as _requests_mod
-from requests.adapters import HTTPAdapter
+from datetime import datetime
 from threading import Event
+
+import requests as _requests_mod
+import urllib3
+from mattermostdriver import Driver
+from requests.adapters import HTTPAdapter
+
+from config import Config
+from date_parser import DateParser
+from excel_generator import ExcelGenerator
+from jira_client import JiraClient
+from user_auth import UserAuthManager
 
 # Отключаем SSL предупреждения для production среды
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -954,7 +955,7 @@ class MattermostBot:
         except ValueError:
             return False
 
-    def generate_and_send_report_sync(self, session: Dict, user_id: str):
+    def generate_and_send_report_sync(self, session: dict, user_id: str):
         """Генерация и отправка отчета"""
         try:
             channel_id = session["channel_id"]
