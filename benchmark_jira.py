@@ -8,12 +8,14 @@ class MockAuthor:
         self.name = "testuser"
         self.emailAddress = "testuser@example.com"
 
+
 class MockWorklog:
     def __init__(self, started):
         self.started = started
         self.author = MockAuthor()
         self.timeSpentSeconds = 3600
         self.comment = "Test worklog"
+
 
 class MockIssue:
     def __init__(self, key):
@@ -22,6 +24,7 @@ class MockIssue:
         self.fields.summary = "Test issue summary"
         self.fields.project = Mock()
         self.fields.project.name = "Test Project"
+
 
 class MockJira:
     def __init__(self):
@@ -43,11 +46,13 @@ class MockJira:
                 worklogs.append(MockWorklog("2023-02-15T12:00:00.000+0000"))
         return worklogs
 
+
 import logging
 
 from jira_client import JiraClient
 
 logging.basicConfig(level=logging.ERROR)
+
 
 def run_benchmark():
     client = JiraClient()
@@ -64,6 +69,7 @@ def run_benchmark():
     duration = end_time - start_time
     print(f"Benchmark duration for 10 iterations: {duration:.4f} seconds")
     return duration
+
 
 if __name__ == "__main__":
     run_benchmark()

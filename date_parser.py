@@ -130,9 +130,7 @@ class DateParser:
         pattern = r"\d{4}-\d{2}-\d{2}"
         return bool(re.search(pattern, text))
 
-    def _parse_standard_dates(
-        self, text: str
-    ) -> tuple[str | None, str | None, str]:
+    def _parse_standard_dates(self, text: str) -> tuple[str | None, str | None, str]:
         """Парсит стандартный формат дат YYYY-MM-DD"""
         dates = re.findall(r"\d{4}-\d{2}-\d{2}", text)
 
@@ -301,9 +299,7 @@ class DateParser:
             f"✅ Прошлый квартал ({quarter_name} кв. {quarter_year}): с {quarter_start.strftime('%Y-%m-%d')} по {quarter_end.strftime('%Y-%m-%d')}",
         )
 
-    def _parse_specific_quarter(
-        self, text: str
-    ) -> tuple[str | None, str | None, str]:
+    def _parse_specific_quarter(self, text: str) -> tuple[str | None, str | None, str]:
         """Парсит конкретные кварталы типа '2 квартал 2024', 'первый квартал'"""
 
         # Словарь для перевода в номер квартала
@@ -382,9 +378,7 @@ class DateParser:
 
         return None, None, ""
 
-    def _parse_month_period(
-        self, text: str
-    ) -> tuple[str | None, str | None, str]:
+    def _parse_month_period(self, text: str) -> tuple[str | None, str | None, str]:
         """Парсит периоды типа 'май', 'июнь 2024', 'с мая по июнь'"""
 
         # Ищем паттерн "с месяц по месяц"
@@ -472,9 +466,7 @@ class DateParser:
 
         return None, None, ""
 
-    def _parse_concrete_period(
-        self, text: str
-    ) -> tuple[str | None, str | None, str]:
+    def _parse_concrete_period(self, text: str) -> tuple[str | None, str | None, str]:
         """Парсит конкретные даты типа 'с 15 мая по 20 июня'"""
 
         # Паттерн для дат с днями и месяцами
