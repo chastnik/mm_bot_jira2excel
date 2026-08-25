@@ -22,6 +22,27 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 logger = logging.getLogger(__name__)
 
+PAT_SETUP_INSTRUCTIONS = """
+Подключение к **серверной Jira** выполняется по Personal Access Token (PAT).
+Логин и пароль больше не используются.
+
+**Как создать PAT:**
+1. В Jira откройте профиль (аватар справа сверху) → **Profile** / **Профиль**
+2. Слева выберите **Personal Access Tokens** / **Персональные токены доступа**
+3. Нажмите **Create token**, укажите имя и срок действия
+4. Скопируйте токен — он показывается только один раз
+""".strip()
+
+PAT_REAUTH_MESSAGE = f"""
+🔐 **Нужно заново подключить Jira**
+
+Авторизация по логину и паролю больше не поддерживается. Сохранённые подключения сброшены.
+
+Напишите `настройка` или `подключение` и отправьте Personal Access Token (PAT).
+
+{PAT_SETUP_INSTRUCTIONS}
+""".strip()
+
 
 class _StandardSSLAdapter(HTTPAdapter):
     """HTTPAdapter, использующий стандартный SSL-контекст Python вместо
@@ -126,6 +147,7 @@ class MattermostBot:
 
                 # Проверяем доступность существующих DM каналов
                 await self._verify_dm_channels()
+                self._notify_legacy_users_about_pat()
                 return
             except Exception as e:
                 last_error = e
@@ -522,20 +544,24 @@ class MattermostBot:
 
     def send_help_sync(self, channel_id: str):
         """Отправка справки по командам"""
-        help_text = """
+        help_text = f"""
 **Бот для выгрузки трудозатрат из Jira** 📊
 
-**Первый запуск:**
-• `настройка` - подключение к вашему аккаунту Jira
+**Первый запуск / подключение:**
+• `настройка` или `подключение` — сохранить Personal Access Token (PAT) серверной Jira
+• Логин и пароль не нужны и больше не принимаются
+
+{PAT_SETUP_INSTRUCTIONS}
 
 **Доступные команды:**
-• `проекты` - показать список доступных проектов
-• `отчет` или `трудозатраты` - сгенерировать отчет по трудозатратам
-• `сброс` - очистить сохраненные данные авторизации
-• `помощь` - показать эту справку
+• `настройка` / `подключение` / `авторизация` — подключение к Jira по PAT
+• `проекты` — показать список доступных проектов
+• `отчет` или `трудозатраты` — сгенерировать отчет по трудозатратам
+• `сброс` — удалить сохранённый PAT
+• `помощь` — показать эту справку
 
 **Для генерации отчета:**
-1. Убедитесь, что вы подключены к Jira (`настройка`)
+1. Подключитесь к Jira командой `настройка` и отправьте PAT
 2. Введите команду `отчет`
 3. Выберите один или несколько проектов:
    • Один проект: `PROJ`
@@ -556,9 +582,9 @@ class MattermostBot:
 • `с 2024-01-01 по 2024-01-31`
 
 **Безопасность:**
-• Каждый пользователь подключается под своим аккаунтом Jira
+• Каждый пользователь подключается своим PAT
 • Доступны только те проекты, к которым у вас есть права
-• Учетные данные хранятся в зашифрованном виде
+• Токен хранится в зашифрованном виде
 
 **Дополнительные возможности:**
 • При выборе нескольких проектов создается сводный отчет
@@ -571,34 +597,36 @@ class MattermostBot:
         self.send_message_sync(channel_id, help_text)
 
     def start_jira_auth_sync(self, channel_id: str, user_id: str):
-        """Начало процесса аутентификации в Jira"""
+        """Начало процесса подключения к Jira по PAT"""
         try:
-            # Проверяем, есть ли уже аутентификация
             if self.user_auth.is_user_authenticated(user_id):
-                username, _ = self.user_auth.get_user_credentials(user_id)
+                display_name = self.user_auth.get_jira_display_name(user_id)
+                current_user_line = (
+                    f"**Текущий пользователь:** {display_name}\n\n"
+                    if display_name
+                    else ""
+                )
                 message = f"""
-✅ **Вы уже подключены к Jira**
+✅ **Вы уже подключены к Jira по PAT**
 
-**Текущий пользователь:** {username}
-
-Чтобы изменить учетные данные, введите команду `сброс`, а затем `настройка` заново.
+{current_user_line}Чтобы заменить токен, введите команду `сброс`, а затем `настройка` заново.
                 """
                 self.send_message_sync(channel_id, message)
                 return
 
-            # Запрашиваем имя пользователя
-            message = """
+            message = f"""
 🔐 **Настройка подключения к Jira**
 
-**Шаг 1 из 2:** Введите ваше имя пользователя для подключения к Jira
+{PAT_SETUP_INSTRUCTIONS}
 
-**Пример:** john.doe или john_doe
+Отправьте PAT следующим сообщением.
+
+⚠️ Не отправляйте логин или пароль — нужен только токен.
             """
             self.send_message_sync(channel_id, message)
 
-            # Сохраняем состояние ожидания имени пользователя
             self.user_auth.update_user_session(
-                user_id, step="waiting_username", channel_id=channel_id
+                user_id, step="waiting_token", channel_id=channel_id
             )
 
         except Exception as e:
@@ -612,15 +640,24 @@ class MattermostBot:
             message = """
 🗑️ **Данные авторизации очищены**
 
-Ваши учетные данные Jira удалены из системы.
+Сохранённый Personal Access Token удалён.
 
-Для повторного подключения введите команду `настройка`.
+Для повторного подключения введите `настройка` или `подключение` и отправьте новый PAT.
             """
             self.send_message_sync(channel_id, message)
 
         except Exception as e:
             logger.error(f"Ошибка сброса аутентификации: {e}")
             self.send_error_message_sync(channel_id, "Ошибка сброса данных")
+
+    def _jira_auth_required_message(self, user_id: str) -> str:
+        """Текст, если пользователь ещё не подключил Jira по PAT"""
+        if self.user_auth.needs_pat_reauth(user_id):
+            return PAT_REAUTH_MESSAGE
+        return (
+            "❌ **Требуется подключение к Jira**\n\n"
+            "Введите `настройка` или `подключение` и отправьте Personal Access Token (PAT)."
+        )
 
     def send_projects_list_sync(self, channel_id: str, user_id: str):
         """Отправка списка проектов"""
@@ -629,23 +666,20 @@ class MattermostBot:
             if not self.user_auth.is_user_authenticated(user_id):
                 self.send_message_sync(
                     channel_id,
-                    "❌ **Требуется подключение к Jira**\n\n"
-                    "Введите команду `настройка` для подключения к вашему аккаунту Jira.",
+                    self._jira_auth_required_message(user_id),
                 )
                 return
 
-            # Получаем учетные данные пользователя
-            username, token = self.user_auth.get_user_credentials(user_id)
+            token = self.user_auth.get_user_token(user_id)
 
-            if not username or not token:
+            if not token:
                 self.send_message_sync(
                     channel_id,
-                    "❌ Учетные данные не найдены. Выполните команду `настройка`",
+                    "❌ PAT не найден. Выполните команду `настройка` или `подключение`",
                 )
                 return
 
-            # Создаем Jira клиент для пользователя (после проверки выше username и token точно не None)
-            jira_client = JiraClient(str(username), str(token))
+            jira_client = JiraClient(token)
             projects = jira_client.get_projects()
 
             if not projects:
@@ -674,8 +708,7 @@ class MattermostBot:
             if not self.user_auth.is_user_authenticated(user_id):
                 self.send_message_sync(
                     channel_id,
-                    "❌ **Требуется подключение к Jira**\n\n"
-                    "Введите команду `настройка` для подключения к вашему аккаунту Jira.",
+                    self._jira_auth_required_message(user_id),
                 )
                 return
 
@@ -704,11 +737,18 @@ class MattermostBot:
             session = self.user_auth.get_user_session(user_id)
             step = session.get("step")
 
-            # Обработка аутентификации
-            if step == "waiting_username":
-                self._handle_username_input_sync(message, channel_id, user_id)
+            if self.user_auth.needs_pat_reauth(user_id) and step != "waiting_token":
+                self.user_auth.update_user_session(
+                    user_id,
+                    step=None,
+                    projects=None,
+                    start_date=None,
+                    end_date=None,
+                )
+                self.send_message_sync(channel_id, PAT_REAUTH_MESSAGE)
                 return
-            elif step == "waiting_token":
+
+            if step == "waiting_token":
                 self._handle_token_input_sync(message, channel_id, user_id)
                 return
 
@@ -718,18 +758,16 @@ class MattermostBot:
                     self.send_projects_list_sync(channel_id, user_id)
                     return
 
-                # Получаем учетные данные пользователя
-                username, token = self.user_auth.get_user_credentials(user_id)
+                token = self.user_auth.get_user_token(user_id)
 
-                if not username or not token:
+                if not token:
                     self.send_message_sync(
                         channel_id,
-                        "❌ Учетные данные не найдены. Выполните команду `настройка`",
+                        "❌ PAT не найден. Выполните команду `настройка` или `подключение`",
                     )
                     return
 
-                # После проверки выше username и token точно не None
-                jira_client = JiraClient(str(username), str(token))
+                jira_client = JiraClient(token)
 
                 # Обрабатываем несколько проектов через запятую
                 project_keys = [key.strip().upper() for key in message.split(",")]
@@ -853,84 +891,35 @@ class MattermostBot:
             logger.error(f"Ошибка обработки сессии: {e}")
             self.send_error_message_sync(channel_id, "Ошибка обработки команды")
 
-    def _handle_username_input_sync(self, username: str, channel_id: str, user_id: str):
-        """Обработка ввода имени пользователя для аутентификации"""
-        try:
-            username = username.strip()
-
-            # Простая валидация имени пользователя
-            if not username or len(username) < 2:
-                self.send_message_sync(
-                    channel_id,
-                    "❌ Введите корректное имя пользователя (минимум 2 символа).",
-                )
-                return
-
-            # Сохраняем имя пользователя и переходим к следующему шагу
-            self.user_auth.update_user_session(
-                user_id, temp_username=username, step="waiting_token"
-            )
-
-            message = """
-✅ **Имя пользователя сохранено**
-
-**Шаг 2 из 2:** Отправьте ваш Personal Access Token (PAT) для Jira текстовым сообщением
-
-**Важно:** 
-- Используйте ваш токен (PAT) от Jira
-- Токен будет сохранен в зашифрованном виде
-- Никто не сможет увидеть ваш токен в открытом виде
-- Просто напишите токен в ответном сообщении
-            """
-            self.send_message_sync(channel_id, message)
-
-        except Exception as e:
-            logger.error(f"Ошибка обработки имени пользователя: {e}")
-            self.send_error_message_sync(
-                channel_id, "Ошибка обработки имени пользователя"
-            )
-
     def _handle_token_input_sync(self, token: str, channel_id: str, user_id: str):
-        """Обработка ввода токена"""
+        """Обработка ввода PAT"""
         try:
             token = token.strip()
 
-            # Получаем временно сохраненное имя пользователя
-            session = self.user_auth.get_user_session(user_id)
-            username = session.get("temp_username")
-
-            if not username:
-                self.send_message_sync(
-                    channel_id,
-                    "❌ Ошибка: имя пользователя не найдено. Начните заново с команды `настройка`",
-                )
-                return
-
             if not token:
                 self.send_message_sync(
-                    channel_id, "❌ Токен не может быть пустым. Введите ваш токен."
+                    channel_id,
+                    "❌ Токен не может быть пустым. Отправьте Personal Access Token (PAT).",
                 )
                 return
 
-            self.send_message_sync(channel_id, "🔄 Проверяю подключение к Jira...")
+            self.send_message_sync(
+                channel_id, "🔄 Проверяю подключение к Jira по PAT..."
+            )
 
-            # Тестируем подключение
             jira_client = JiraClient()
-            success, message = jira_client.test_connection(username, token)
+            success, result = jira_client.test_connection(token)
 
             if success:
-                # Сохраняем учетные данные
-                self.user_auth.save_user_credentials(user_id, username, token)
-
-                # Очищаем временные данные
-                self.user_auth.update_user_session(
-                    user_id, temp_username=None, step=None
+                self.user_auth.save_user_credentials(
+                    user_id, token, display_name=result
                 )
+                self.user_auth.update_user_session(user_id, step=None)
 
                 self.send_message_sync(
                     channel_id,
                     f"✅ **Подключение к Jira установлено!**\n\n"
-                    f"{message}\n\n"
+                    f"Подключен как: **{result}**\n\n"
                     f"Теперь вы можете использовать:\n"
                     f"• `проекты` - список доступных проектов\n"
                     f"• `отчет` - генерация отчета по трудозатратам",
@@ -939,13 +928,14 @@ class MattermostBot:
                 self.send_message_sync(
                     channel_id,
                     f"❌ **Ошибка подключения**\n\n"
-                    f"{message}\n\n"
-                    f"Проверьте правильность имени пользователя и пароля, затем попробуйте снова.",
+                    f"{result}\n\n"
+                    f"Проверьте PAT и отправьте токен ещё раз. "
+                    f"Логин и пароль не подходят — нужен Personal Access Token.",
                 )
 
         except Exception as e:
-            logger.error(f"Ошибка обработки пароля: {e}")
-            self.send_error_message_sync(channel_id, "Ошибка обработки пароля")
+            logger.error(f"Ошибка обработки PAT: {e}")
+            self.send_error_message_sync(channel_id, "Ошибка обработки токена")
 
     def _validate_date(self, date_str: str) -> bool:
         """Валидация формата даты"""
@@ -967,14 +957,12 @@ class MattermostBot:
                 channel_id, "⏳ Генерирую отчет... Это может занять некоторое время."
             )
 
-            # Получаем учетные данные пользователя
-            username, token = self.user_auth.get_user_credentials(user_id)
+            token = self.user_auth.get_user_token(user_id)
 
-            if not username or not token:
-                raise ValueError("Учетные данные пользователя не найдены")
+            if not token:
+                raise ValueError("PAT пользователя не найден")
 
-            # После проверки выше username и token точно не None
-            jira_client = JiraClient(str(username), str(token))
+            jira_client = JiraClient(token)
 
             # Получаем трудозатраты из Jira для всех проектов
             all_worklogs = []
@@ -1141,10 +1129,10 @@ class MattermostBot:
 
 **Попробуйте:**
 • `помощь` - список всех команд
-• `настройка` - подключение к Jira
+• `настройка` или `подключение` - сохранить PAT для Jira
 • `отчет` - создать отчет по трудозатратам
 
-**Для новых пользователей:** начните с команды `настройка`
+**Для новых пользователей:** начните с команды `настройка` и отправьте Personal Access Token
         """
         self.send_message_sync(channel_id, message)
 
@@ -1161,6 +1149,30 @@ class MattermostBot:
             logger.info("Отключились от Mattermost")
         except Exception as e:
             logger.error(f"Ошибка отключения: {e}")
+
+    def _notify_legacy_users_about_pat(self):
+        """Сообщить пользователям со сброшенным логином/паролем, что нужна настройка PAT"""
+        user_ids = self.user_auth.get_users_pending_pat_notice()
+        if not user_ids:
+            return
+
+        logger.info(
+            f"Отправляем уведомление о переходе на PAT {len(user_ids)} пользователям"
+        )
+        for user_id in user_ids:
+            try:
+                channel_id = self.create_or_get_dm_channel(user_id, send_welcome=False)
+                if not channel_id:
+                    logger.warning(
+                        f"Не удалось найти DM для уведомления о PAT: {user_id}"
+                    )
+                    continue
+                self.send_message_sync(channel_id, PAT_REAUTH_MESSAGE)
+                self.user_auth.mark_pat_reauth_notified(user_id)
+            except Exception as e:
+                logger.warning(
+                    f"Не удалось уведомить пользователя {user_id} о переходе на PAT: {e}"
+                )
 
     async def _verify_dm_channels(self):
         """Проверка доступности DM каналов для аутентифицированных пользователей"""
@@ -1204,7 +1216,7 @@ class MattermostBot:
             logger.error(f"Ошибка проверки доступа к каналу {channel_id}: {e}")
             return False
 
-    def create_or_get_dm_channel(self, user_id: str):
+    def create_or_get_dm_channel(self, user_id: str, send_welcome: bool = True):
         """Создает или получает DM канал с пользователем"""
         try:
             logger.info(f"🔍 Ищем/создаем DM канал с пользователем {user_id}...")
@@ -1255,17 +1267,19 @@ class MattermostBot:
 
             logger.info(f"✅ Создан новый DM канал: {channel_id}")
 
-            # Отправляем приветственное сообщение
-            welcome_message = """
+            if send_welcome:
+                welcome_message = """
 🤖 **Добро пожаловать!**
 
 Я бот для выгрузки трудозатрат из Jira в Excel формат.
 
-**Для начала работы введите:** `настройка`
+Подключение — по Personal Access Token (PAT) серверной Jira, без логина и пароля.
+
+**Для начала работы введите:** `настройка` или `подключение`
 
 **Или посмотрите справку:** `помощь`
-            """
-            self.send_message_sync(channel_id, welcome_message)
+                """
+                self.send_message_sync(channel_id, welcome_message)
 
             return channel_id
 
@@ -1304,6 +1318,7 @@ class MattermostBot:
                     )
                 else:
                     logger.info("Нет аутентифицированных пользователей")
+                self._notify_legacy_users_about_pat()
                 return
             except Exception as e:
                 last_error = e

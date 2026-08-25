@@ -14,19 +14,18 @@ logger = logging.getLogger(__name__)
 
 
 class JiraClient:
-    """Клиент для работы с Jira API с индивидуальными учетными данными"""
+    """Клиент для работы с Jira Server API по Personal Access Token"""
 
-    def __init__(self, username: str = None, token: str = None):
+    def __init__(self, token: str = None):
         """
-        Инициализация клиента Jira с индивидуальными учетными данными
+        Инициализация клиента Jira по Personal Access Token (PAT)
 
         Args:
-            username: Имя пользователя для аутентификации в Jira
-            token: Personal Access Token (PAT) пользователя для Jira
+            token: Personal Access Token пользователя для Jira Server
         """
         self.jira = None
-        if username and token:
-            self._connect(username, token)
+        if token:
+            self._connect(token)
 
     @staticmethod
     def _request_timeout() -> tuple[int, int]:
@@ -34,25 +33,25 @@ class JiraClient:
         timeout = Config.JIRA_REQUEST_TIMEOUT
         return (timeout, timeout)
 
-    def _connect(self, username: str, token: str):
-        """Подключение к Jira с указанными учетными данными"""
+    def _connect(self, token: str):
+        """Подключение к Jira Server по PAT"""
         try:
             self.jira = JIRA(
                 server=Config.JIRA_URL,
                 token_auth=token,
                 timeout=self._request_timeout(),
             )
-            logger.info(f"Успешно подключились к Jira для пользователя {username}")
+            logger.info("Успешно подключились к Jira по PAT")
         except Exception as e:
-            logger.error(f"Ошибка подключения к Jira для {username}: {e}")
+            logger.error(f"Ошибка подключения к Jira по PAT: {e}")
             raise
 
-    def test_connection(self, username: str, token: str) -> tuple[bool, str]:
+    def test_connection(self, token: str) -> tuple[bool, str]:
         """
-        Проверить соединение с Jira для указанных учетных данных
+        Проверить соединение с Jira для указанного PAT
 
         Returns:
-            tuple: (успешно, сообщение)
+            tuple: (успешно, сообщение или отображаемое имя пользователя)
         """
         try:
             test_jira = JIRA(
@@ -61,8 +60,9 @@ class JiraClient:
                 timeout=self._request_timeout(),
             )
             user = test_jira.current_user()
-            logger.info(f"Тестовое подключение к Jira успешно для: {user}")
-            return True, f"Успешно! Подключен как: {user}"
+            display_name = str(user)
+            logger.info(f"Тестовое подключение к Jira успешно для: {display_name}")
+            return True, display_name
         except Timeout:
             timeout_sec = Config.JIRA_REQUEST_TIMEOUT
             error_msg = (
@@ -78,7 +78,10 @@ class JiraClient:
         except JIRAError as e:
             status_code = getattr(e, "status_code", None)
             if status_code in (401, 403):
-                error_msg = "Ошибка авторизации Jira (401/403). Проверьте имя пользователя и пароль."
+                error_msg = (
+                    "Ошибка авторизации Jira (401/403). "
+                    "Проверьте Personal Access Token (PAT): он мог истечь или быть отозван."
+                )
             else:
                 error_msg = f"Ошибка Jira API: {e!s}"
             logger.error(error_msg)
