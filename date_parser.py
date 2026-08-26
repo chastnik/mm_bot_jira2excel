@@ -52,6 +52,20 @@ class DateParser:
         "дек": 12,
     }
 
+    _SPECIAL_PERIODS_PATTERNS = [
+        (re.compile(r"сегодня|сейчас"), "_get_today"),
+        (re.compile(r"вчера"), "_get_yesterday"),
+        (re.compile(r"позавчера"), "_get_day_before_yesterday"),
+        (re.compile(r"эт(?:а|у|ой?|им)\s+недел[ияею]"), "_get_this_week"),
+        (re.compile(r"прошл(?:ая|ой|ую)\s+недел[ияею]"), "_get_last_week"),
+        (re.compile(r"эт(?:от|ому|им)\s+месяц[еау]?"), "_get_this_month"),
+        (re.compile(r"прошл(?:ый|ого|ому)\s+месяц[еау]?"), "_get_last_month"),
+        (re.compile(r"эт(?:от|ому|им|ом)\s+квартал[еауо]?"), "_get_this_quarter"),
+        (re.compile(r"прошл(?:ый|ого|ому|ом)\s+квартал[еауо]?"), "_get_last_quarter"),
+        (re.compile(r"эт(?:от|ому|им)\s+год[уа]?"), "_get_this_year"),
+        (re.compile(r"прошл(?:ый|ого|ому)\s+год[уа]?"), "_get_last_year"),
+    ]
+
     def __init__(self):
         # Убираем кеширование даты - будем вычислять при каждом запросе
         pass
@@ -85,22 +99,9 @@ class DateParser:
             return self._parse_standard_dates(text)
 
         # Специальные периоды
-        special_periods = [
-            (r"сегодня|сейчас", self._get_today),
-            (r"вчера", self._get_yesterday),
-            (r"позавчера", self._get_day_before_yesterday),
-            (r"эт(?:а|у|ой?|им)\s+недел[ияею]", self._get_this_week),
-            (r"прошл(?:ая|ой|ую)\s+недел[ияею]", self._get_last_week),
-            (r"эт(?:от|ому|им)\s+месяц[еау]?", self._get_this_month),
-            (r"прошл(?:ый|ого|ому)\s+месяц[еау]?", self._get_last_month),
-            (r"эт(?:от|ому|им|ом)\s+квартал[еауо]?", self._get_this_quarter),
-            (r"прошл(?:ый|ого|ому|ом)\s+квартал[еауо]?", self._get_last_quarter),
-            (r"эт(?:от|ому|им)\s+год[уа]?", self._get_this_year),
-            (r"прошл(?:ый|ого|ому)\s+год[уа]?", self._get_last_year),
-        ]
-
-        for pattern, func in special_periods:
-            if re.search(pattern, text):
+        for pattern, func_name in self._SPECIAL_PERIODS_PATTERNS:
+            if pattern.search(text):
+                func = getattr(self, func_name)
                 return func()
 
         # Периоды типа "май", "июнь 2024", "с мая по июнь"
