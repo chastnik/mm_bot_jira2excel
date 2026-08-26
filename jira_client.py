@@ -1,5 +1,6 @@
 import logging
 import re
+import time
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -11,6 +12,11 @@ from requests.exceptions import Timeout
 from config import Config
 
 logger = logging.getLogger(__name__)
+
+# Cache for projects list: token -> (timestamp, projects_list)
+_PROJECTS_CACHE = {}
+_PROJECTS_CACHE_TTL = 3600  # 1 hour in seconds
+_PROJECTS_CACHE_MAX_SIZE = 1000
 
 
 class JiraClient:
@@ -24,6 +30,7 @@ class JiraClient:
             token: Personal Access Token пользователя для Jira Server
         """
         self.jira = None
+        self.token = token
         if token:
             self._connect(token)
 
@@ -97,9 +104,31 @@ class JiraClient:
             logger.error("Jira клиент не инициализирован")
             return []
 
+        # Check cache
+        if self.token:
+            cached_data = _PROJECTS_CACHE.get(self.token)
+            if cached_data:
+                timestamp, cached_projects = cached_data
+                if time.time() - timestamp < _PROJECTS_CACHE_TTL:
+                    return cached_projects
+                else:
+                    # Remove expired entry safely to prevent race conditions
+                    _PROJECTS_CACHE.pop(self.token, None)
+
         try:
             projects = self.jira.projects()
-            return [{"key": p.key, "name": p.name} for p in projects]
+            result = [{"key": p.key, "name": p.name} for p in projects]
+
+            # Save to cache
+            if self.token:
+                # Prevent unbounded memory growth
+                if len(_PROJECTS_CACHE) >= _PROJECTS_CACHE_MAX_SIZE:
+                    # Simple strategy: clear the cache if it gets too large
+                    _PROJECTS_CACHE.clear()
+
+                _PROJECTS_CACHE[self.token] = (time.time(), result)
+
+            return result
         except Exception as e:
             logger.error(f"Ошибка получения списка проектов: {e}")
             return []
