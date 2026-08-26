@@ -1,5 +1,7 @@
 import timeit
+
 from date_parser import DateParser
+
 
 def run_benchmark():
     parser = DateParser()
@@ -36,6 +38,7 @@ def run_benchmark():
     number = 10000
     total_time = timeit.timeit(test, number=number)
     print(f"Total time for {number} iterations: {total_time:.4f} seconds")
+
 
 if __name__ == "__main__":
     run_benchmark()
