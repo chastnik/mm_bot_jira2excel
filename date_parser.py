@@ -54,16 +54,16 @@ class DateParser:
 
     _SPECIAL_PERIODS_PATTERNS = [
         (re.compile(r"сегодня|сейчас"), "_get_today"),
-        (re.compile(r"вчера"), "_get_yesterday"),
         (re.compile(r"позавчера"), "_get_day_before_yesterday"),
+        (re.compile(r"\bвчера"), "_get_yesterday"),
         (re.compile(r"эт(?:а|у|ой?|им)\s+недел[ияею]"), "_get_this_week"),
         (re.compile(r"прошл(?:ая|ой|ую)\s+недел[ияею]"), "_get_last_week"),
-        (re.compile(r"эт(?:от|ому|им)\s+месяц[еау]?"), "_get_this_month"),
-        (re.compile(r"прошл(?:ый|ого|ому)\s+месяц[еау]?"), "_get_last_month"),
+        (re.compile(r"эт(?:от|ому|им|ом)\s+месяц[еау]?"), "_get_this_month"),
+        (re.compile(r"прошл(?:ый|ого|ому|ом)\s+месяц[еау]?"), "_get_last_month"),
         (re.compile(r"эт(?:от|ому|им|ом)\s+квартал[еауо]?"), "_get_this_quarter"),
         (re.compile(r"прошл(?:ый|ого|ому|ом)\s+квартал[еауо]?"), "_get_last_quarter"),
-        (re.compile(r"эт(?:от|ому|им)\s+год[уа]?"), "_get_this_year"),
-        (re.compile(r"прошл(?:ый|ого|ому)\s+год[уа]?"), "_get_last_year"),
+        (re.compile(r"эт(?:от|ому|им|ом)\s+год[уа]?"), "_get_this_year"),
+        (re.compile(r"прошл(?:ый|ого|ому|ом)\s+год[уа]?"), "_get_last_year"),
     ]
 
     def __init__(self):
@@ -89,10 +89,11 @@ class DateParser:
         """
         text = text.lower().strip()
 
-        # Удаляем лишние слова
-        text = re.sub(
-            r"\b(за|в|на|с|по|до|период|времени?|отчет|отчёт)\b", "", text
-        ).strip()
+        # Удаляем лишние слова. Предлоги "с", "по" и "до" оставляем:
+        # на них опираются диапазоны "с мая по июнь" и "с 15 мая по 20 июня"
+        text = re.sub(r"\b(за|в|на|период|времени?|отчет|отчёт)\b", "", text)
+        text = re.sub(r"\bдо\b", "по", text)
+        text = re.sub(r"\s+", " ", text).strip()
 
         # Проверяем стандартный формат YYYY-MM-DD
         if self._is_standard_date_format(text):
@@ -103,6 +104,12 @@ class DateParser:
             if pattern.search(text):
                 func = getattr(self, func_name)
                 return func()
+
+        # Конкретные числа типа "с 15 мая по 20 июня" — до поиска месяцев,
+        # иначе "с 15 мая по 20 июня" распознаётся как просто "май"
+        concrete_period = self._parse_concrete_period(text)
+        if concrete_period[0] or concrete_period[2]:
+            return concrete_period
 
         # Периоды типа "май", "июнь 2024", "с мая по июнь"
         month_period = self._parse_month_period(text)
@@ -118,11 +125,6 @@ class DateParser:
         last_period = self._parse_last_period(text)
         if last_period[0]:
             return last_period
-
-        # Конкретные числа типа "с 15 мая по 20 июня"
-        concrete_period = self._parse_concrete_period(text)
-        if concrete_period[0]:
-            return concrete_period
 
         return None, None, f"❌ Не удалось распознать период: '{text}'"
 
@@ -489,7 +491,8 @@ class DateParser:
 
             if start_month and end_month:
                 start_year = int(start_year) if start_year else self.today.year
-                end_year = int(end_year) if end_year else self.today.year
+                # Если год окончания не указан, берём год начала периода
+                end_year = int(end_year) if end_year else start_year
 
                 # Если год не указан, но конечный месяц меньше начального, увеличиваем год
                 if not match.group(6) and end_month < start_month:
@@ -498,6 +501,8 @@ class DateParser:
                 try:
                     start_date = datetime(start_year, start_month, int(start_day))
                     end_date = datetime(end_year, end_month, int(end_day))
+                    if start_date > end_date:
+                        start_date, end_date = end_date, start_date
 
                     return (
                         start_date.strftime("%Y-%m-%d"),

@@ -17,7 +17,7 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # Настройка логирования
 logging.basicConfig(
-    level=getattr(logging, Config.LOG_LEVEL),
+    level=getattr(logging, Config.LOG_LEVEL.upper(), logging.INFO),
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     handlers=[
         logging.StreamHandler(sys.stdout),
@@ -83,6 +83,8 @@ def signal_handler(signum, frame):
     logger.info(f"Получен сигнал {signum}")
     if bot_manager:
         bot_manager.stop()
+    # В режиме WebSocket цикл драйвера сам не завершается — прерываем его
+    sys.exit(0)
 
 
 def main():

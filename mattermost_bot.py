@@ -43,6 +43,22 @@ PAT_REAUTH_MESSAGE = f"""
 {PAT_SETUP_INSTRUCTIONS}
 """.strip()
 
+# Точные команды бота: пока бот ждёт PAT, только они не считаются токеном
+BOT_COMMANDS = {
+    "помощь",
+    "help",
+    "команды",
+    "настройка",
+    "подключение",
+    "авторизация",
+    "проекты",
+    "список проектов",
+    "отчет",
+    "трудозатраты",
+    "сброс",
+    "очистить",
+}
+
 
 class _StandardSSLAdapter(HTTPAdapter):
     """HTTPAdapter, использующий стандартный SSL-контекст Python вместо
@@ -272,8 +288,11 @@ class MattermostBot:
 
                                         # Игнорируем сообщения от бота
                                         if user_id != self.bot_user["id"]:
+                                            preview = self._message_preview(
+                                                message, user_id, 100
+                                            )
                                             logger.info(
-                                                f"🔥 НОВОЕ СООБЩЕНИЕ! От пользователя {user_id} в канале {channel_id}: '{message[:100]}{'...' if len(message) > 100 else ''}'"
+                                                f"🔥 НОВОЕ СООБЩЕНИЕ! От пользователя {user_id} в канале {channel_id}: {preview}"
                                             )
 
                                             # Обрабатываем команду
@@ -365,7 +384,7 @@ class MattermostBot:
             user_id = post.get("user_id")
 
             logger.info(
-                f"Пост от пользователя {user_id}: '{message[:50]}...' в канале {channel_id}"
+                f"Пост от пользователя {user_id}: {self._message_preview(message, user_id)} в канале {channel_id}"
             )
 
             # Проверяем что это прямое сообщение
@@ -433,11 +452,11 @@ class MattermostBot:
     def _handle_channel_created_sync(self, event):
         """Обработка создания нового канала"""
         try:
-            channel_data = json.loads(event.get("data", "{}"))
-            channel = channel_data.get("channel", {})
+            # data приходит словарём: {"channel_id": ..., "team_id": ...}
+            channel_id = event.get("data", {}).get("channel_id")
 
-            if channel.get("type") == "D":  # Direct message
-                logger.info(f"Создан новый DM канал: {channel.get('id')}")
+            if channel_id and self._is_direct_message(channel_id):
+                logger.info(f"Создан новый DM канал: {channel_id}")
                 # Дополнительная логика при необходимости
 
         except Exception as e:
@@ -475,11 +494,18 @@ class MattermostBot:
             logger.error(f"Ошибка проверки типа канала {channel_id}: {e}")
             return False
 
+    def _message_preview(self, message: str, user_id: str, limit: int = 50) -> str:
+        """Фрагмент сообщения для логов. PAT в лог не попадает."""
+        step = self.user_auth.get_user_session(user_id).get("step")
+        if step == "waiting_token":
+            return "<скрыто: ожидается PAT>"
+        return f"'{message[:limit]}{'...' if len(message) > limit else ''}'"
+
     def handle_message_sync(self, message: str, channel_id: str, user_id: str):
         """Обработка сообщения пользователя"""
         try:
             logger.info(
-                f"📝 Обрабатываем сообщение от {user_id}: '{message[:50]}{'...' if len(message) > 50 else ''}'"
+                f"📝 Обрабатываем сообщение от {user_id}: {self._message_preview(message, user_id)}"
             )
 
             # Получаем информацию о пользователе для логирования
@@ -501,9 +527,16 @@ class MattermostBot:
                 return
 
             message_lower = message.lower().strip()
+            session_step = self.user_auth.get_user_session(user_id).get("step")
+
+            # Пока ждём PAT, всё кроме точной команды считается токеном:
+            # иначе токен с подстрокой вроде "help" уйдёт в обработку команд
+            if session_step == "waiting_token" and message_lower not in BOT_COMMANDS:
+                logger.info(f"🔐 Получен PAT от пользователя {username}")
+                self.handle_session_input_sync(message, channel_id, user_id)
 
             # Команды бота
-            if any(cmd in message_lower for cmd in ["помощь", "help", "команды"]):
+            elif any(cmd in message_lower for cmd in ["помощь", "help", "команды"]):
                 logger.info(f"🔍 Команда 'помощь' от пользователя {username}")
                 self.send_help_sync(channel_id)
 
@@ -526,13 +559,13 @@ class MattermostBot:
                 logger.info(f"🗑️ Команда 'сброс' от пользователя {username}")
                 self.reset_user_auth_sync(channel_id, user_id)
 
-            elif self.user_auth.get_user_session(user_id):
+            elif session_step:
                 logger.info(f"📊 Обработка ввода сессии от пользователя {username}")
                 self.handle_session_input_sync(message, channel_id, user_id)
 
             else:
                 logger.info(
-                    f"❓ Неизвестная команда от пользователя {username}: '{message[:30]}...'"
+                    f"❓ Неизвестная команда от пользователя {username}: {self._message_preview(message, user_id, 30)}"
                 )
                 self.send_unknown_command_sync(channel_id)
 
@@ -754,7 +787,7 @@ class MattermostBot:
 
             # Генерация отчета
             if step == "project_selection":
-                if "проекты" in message:
+                if "проекты" in message.lower():
                     self.send_projects_list_sync(channel_id, user_id)
                     return
 
@@ -770,7 +803,12 @@ class MattermostBot:
                 jira_client = JiraClient(token)
 
                 # Обрабатываем несколько проектов через запятую
-                project_keys = [key.strip().upper() for key in message.split(",")]
+                # Пустые ключи (лишние запятые) и повторы отбрасываем
+                project_keys = list(
+                    dict.fromkeys(
+                        key.strip().upper() for key in message.split(",") if key.strip()
+                    )
+                )
                 projects = jira_client.get_projects()
 
                 # Проверяем все указанные проекты

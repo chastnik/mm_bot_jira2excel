@@ -155,10 +155,16 @@ class JiraClient:
             start_dt = datetime.strptime(start_date, "%Y-%m-%d")
             end_dt = datetime.strptime(end_date, "%Y-%m-%d")
 
-            # JQL запрос для поиска задач проекта с worklog в указанном периоде
-            jql = f'project = {project_key} AND worklogDate >= "{start_date}" AND worklogDate <= "{end_date}"'
+            # JQL запрос для поиска задач проекта с worklog в указанном периоде.
+            # Ключ проекта в кавычках: защита от JQL-инъекции через ввод пользователя
+            safe_key = project_key.replace("\\", "").replace('"', "")
+            jql = f'project = "{safe_key}" AND worklogDate >= "{start_date}" AND worklogDate <= "{end_date}"'
 
-            issues = self.jira.search_issues(jql, expand="worklog", maxResults=1000)
+            # maxResults=False — постраничная выгрузка всех задач, без обрезки на 1000.
+            # Worklog'и всё равно запрашиваются отдельно, поэтому expand не нужен
+            issues = self.jira.search_issues(
+                jql, fields="summary,project", maxResults=False
+            )
 
             worklogs_data = []
 
@@ -172,10 +178,11 @@ class JiraClient:
 
                     if start_dt <= worklog_date <= end_dt:
                         # Получаем автора worklog
+                        # На Jira Server email может быть скрыт (пустая строка)
                         author_email = (
-                            worklog.author.emailAddress
-                            if hasattr(worklog.author, "emailAddress")
-                            else worklog.author.name
+                            getattr(worklog.author, "emailAddress", None)
+                            or getattr(worklog.author, "name", None)
+                            or ""
                         )
                         author_name = (
                             author_email.split("@")[0]
@@ -218,9 +225,11 @@ class JiraClient:
                         )
 
                         # Формируем описание работы в формате "Номер задачи - Тема задачи: Состав работ"
-                        if worklog.comment:
+                        # У worklog без комментария атрибута comment может не быть
+                        worklog_comment = getattr(worklog, "comment", None)
+                        if worklog_comment:
                             ticket_description = (
-                                f"{issue.key} - {issue_summary}: {worklog.comment}"
+                                f"{issue.key} - {issue_summary}: {worklog_comment}"
                             )
                         else:
                             ticket_description = f"{issue.key} - {issue_summary}"
@@ -249,7 +258,8 @@ class JiraClient:
                                 project_task_value = f"Сопровождение {month_name}"
 
                         worklog_data = {
-                            "date": worklog_date.strftime("%Y-%-m-%-d %H:%M"),
+                            # Дата с ведущими нулями: строки сортируются по дате корректно
+                            "date": worklog_date.strftime("%Y-%m-%d %H:%M"),
                             "executor": author_name,
                             "hours": hours_str.replace(
                                 ".", ","
@@ -268,8 +278,10 @@ class JiraClient:
             return worklogs_data
 
         except Exception as e:
+            # Пробрасываем ошибку: иначе сбой Jira (истёкший PAT, таймаут)
+            # выглядит для пользователя как «трудозатраты не найдены»
             logger.error(f"Ошибка получения трудозатрат: {e}")
-            return []
+            raise
 
     def test_current_connection(self) -> bool:
         """Проверить текущее соединение с Jira"""

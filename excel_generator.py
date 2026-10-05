@@ -1,5 +1,6 @@
 import io
 import logging
+import re
 from datetime import datetime
 
 from openpyxl import Workbook
@@ -50,7 +51,9 @@ class ExcelGenerator:
             ws = wb.active
             if ws is None:
                 raise ValueError("Не удалось создать рабочий лист")
-            ws.title = f"Трудозатраты {project_name}"
+            # Excel запрещает в имени листа символы \ / ? * [ ] : и длину > 31
+            sheet_title = re.sub(r"[\\/?*\[\]:]", " ", f"Трудозатраты {project_name}")
+            ws.title = sheet_title[:31].strip()
 
             # Добавляем строку заголовков (первая строка) начиная с колонки A
             ws.cell(row=1, column=1, value="Дата работы")  # A1

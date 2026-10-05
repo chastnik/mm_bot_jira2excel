@@ -30,7 +30,7 @@ class MockJira:
     def __init__(self):
         pass
 
-    def search_issues(self, jql, expand, maxResults):
+    def search_issues(self, jql, **kwargs):
         issues = []
         for i in range(50):  # 50 issues
             issues.append(MockIssue(f"TEST-{i}"))

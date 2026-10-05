@@ -121,8 +121,13 @@ class UserAuthManager:
                 ),
                 exist_ok=True,
             )
-            with open(self.sessions_file, "w", encoding="utf-8") as f:
+            # Пишем во временный файл с правами 0600 и атомарно подменяем:
+            # файл содержит токены и не должен повреждаться при сбое записи
+            tmp_file = f"{self.sessions_file}.tmp"
+            fd = os.open(tmp_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(self._sessions, f, ensure_ascii=False, indent=2)
+            os.replace(tmp_file, self.sessions_file)
             logger.debug("Сессии пользователей сохранены")
         except Exception as e:
             logger.error(f"Ошибка сохранения сессий: {e}")

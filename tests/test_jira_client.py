@@ -1,3 +1,4 @@
+import pytest
 from jira.exceptions import JIRAError
 from requests.exceptions import Timeout
 
@@ -55,3 +56,55 @@ def test_test_connection_mentions_pat_on_unauthorized(monkeypatch):
     assert success is False
     assert "Personal Access Token" in message
     assert "пароль" not in message.lower()
+
+
+class _Obj:
+    def __init__(self, **kwargs):
+        self.__dict__.update(kwargs)
+
+
+def test_worklogs_handle_missing_comment_and_hidden_email():
+    captured = {}
+
+    class FakeJira:
+        def search_issues(self, jql, **kwargs):
+            captured["jql"] = jql
+            captured["kwargs"] = kwargs
+            fields = _Obj(summary="Задача", project=_Obj(name="Проект"))
+            return [_Obj(key="PRJ-1", fields=fields)]
+
+        def worklogs(self, issue_key):
+            author = _Obj(name="j.doe", emailAddress="")
+            # Нет атрибута comment — так Jira отдаёт worklog без комментария
+            return [
+                _Obj(
+                    started="2025-09-05T10:00:00.000+0300",
+                    author=author,
+                    timeSpentSeconds=5400,
+                )
+            ]
+
+    client = JiraClient()
+    client.jira = FakeJira()
+    worklogs = client.get_worklogs_for_project("PRJ", "2025-09-01", "2025-09-30")
+
+    assert captured["kwargs"]["maxResults"] is False
+    assert 'project = "PRJ"' in captured["jql"]
+    assert len(worklogs) == 1
+    assert worklogs[0]["executor"] == "j.doe"
+    assert worklogs[0]["hours"] == "1,5"
+    assert worklogs[0]["description"] == "PRJ-1 - Задача"
+    # Дата с ведущими нулями, чтобы сортировка строк совпадала с хронологией
+    assert worklogs[0]["date"] == "2025-09-05 00:00"
+
+
+def test_worklogs_errors_are_raised():
+    class FakeJira:
+        def search_issues(self, jql, **kwargs):
+            raise JIRAError(status_code=401, text="Unauthorized")
+
+    client = JiraClient()
+    client.jira = FakeJira()
+
+    with pytest.raises(JIRAError):
+        client.get_worklogs_for_project("PRJ", "2025-09-01", "2025-09-30")
